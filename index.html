@@ -1,0 +1,126 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0e1014"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><title>Gym Planner</title>
+<style>
+:root{--bg:#0e1014;--c:#181b22;--c2:#262a36;--t:#f2f4f8;--m:#8b93a7;--a:#ff5a3c;--ok:#2ecc71}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif;padding-top:env(safe-area-inset-top)}
+#v{padding:16px 16px calc(84px + env(safe-area-inset-bottom));max-width:560px;margin:auto;animation:f .25s}
+@keyframes f{from{opacity:0;transform:translateY(6px)}}
+h2{margin:6px 0 4px;font-size:24px}h3{margin:0 0 10px}.m{color:var(--m);font-size:13px}
+.card{background:var(--c);border-radius:16px;padding:12px;margin:10px 0}
+.row{display:flex;align-items:center;gap:10px;margin:8px 0}.g{flex:1;min-width:0}
+.th{width:48px;height:48px;border-radius:12px;background:var(--c2);display:grid;place-items:center;font-size:24px;overflow:hidden;flex:none}.th img{width:100%;height:100%;object-fit:cover}
+button{font:inherit;color:inherit}
+.btn,.btn2,.red{border:0;border-radius:12px;padding:13px 16px;font-weight:600;width:100%;margin:6px 0}
+.btn{background:var(--a);color:#fff}.btn2{background:var(--c2)}.red{background:#d62828;color:#fff;font-weight:800}.btn:disabled,.red:disabled{opacity:.4}
+.x{background:none;border:0;color:var(--m);font-size:20px;padding:6px 10px}
+.sets{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.set{width:44px;height:44px;border-radius:50%;border:2px solid var(--c2);background:none;font-weight:700}.set.on{background:var(--ok);border-color:var(--ok);color:#000}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0}.tabs button{background:var(--c);border:0;border-radius:20px;padding:8px 14px;flex:none}.tabs .on{background:var(--a)}
+input,select{width:100%;background:var(--c2);border:0;border-radius:10px;color:var(--t);padding:12px;margin:5px 0;font:inherit}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0;text-align:center}.grid i{color:var(--m);font-style:normal;font-size:12px}
+.day{background:var(--c);border:2px solid transparent;border-radius:10px;height:50px;font-weight:600;padding:2px}.day u{display:block;text-decoration:none;color:var(--a);font-size:9px;height:10px}.day.td{background:var(--c2)}.day.ov{border-color:var(--a)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#12151b;border-top:1px solid #222;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--m);padding:9px 0;font-size:11px}nav button b{display:block;font-size:20px;font-weight:400}nav .on{color:var(--a)}
+#M{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:9}#M.show{display:flex}
+.sheet{background:var(--c);width:100%;max-width:560px;margin:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;animation:f .2s}
+#T{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:20px;z-index:20;display:none;font-weight:600}
+.warn{background:#3a2a10;border-radius:12px;padding:10px;font-size:13px;margin:8px 0}
+</style></head><body><div id="v"></div><nav id="nav"></nav><div id="M"></div><div id="T"></div>
+<script>
+const DBN='gymplanner',LS='gp_prefs',DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const DEF_EX=[['Bench Press','Chest','🏋️'],['Push-ups','Chest','💪'],['Squats','Legs','🦵'],['Lunges','Legs','🚶'],['Deadlift','Back','🏋️'],['Pull-ups','Back','🧗'],['Overhead Press','Shoulders','🙆'],['Bicep Curls','Arms','💪'],['Tricep Dips','Arms','🪑'],['Plank','Core','🧘'],['Crunches','Core','🤸'],['Running','Cardio','🏃'],['Jump Rope','Cardio','🪢'],['Cycling','Cardio','🚴']];
+const DEF_FOOD=[['Oats',150,'🥣'],['Banana',105,'🍌'],['Eggs (2)',156,'🥚'],['Chicken Breast',165,'🍗'],['Rice (1 cup)',205,'🍚'],['Dal',180,'🍲'],['Milk',120,'🥛'],['Peanuts',160,'🥜']];
+let db,S,IMG={},PI,tab='today',pDay=new Date().getDay(),dDay=pDay,cal=new Date(),wiped=0,mDate=null;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9),pad=n=>String(n).padStart(2,'0'),dk=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+function toast(t){const e=$('#T');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',2500)}
+function prefs(){try{return JSON.parse(localStorage.getItem(LS)||'{}')}catch(e){return{}}}
+function setPrefs(p){try{localStorage.setItem(LS,JSON.stringify({...prefs(),...p}))}catch(e){}}
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open(DBN,1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('img')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function tx(st,mode,f){return new Promise((res,rej)=>{const t=db.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})}
+const dbGet=(s,k)=>tx(s,'readonly',o=>o.get(k)),dbPut=(s,k,v)=>tx(s,'readwrite',o=>o.put(v,k)),dbDel=(s,k)=>tx(s,'readwrite',o=>o.delete(k)),dbClear=s=>tx(s,'readwrite',o=>o.clear()),dbAll=s=>tx(s,'readonly',o=>o.getAll()),dbKeys=s=>tx(s,'readonly',o=>o.getAllKeys());
+const wk=()=>({0:[],1:[],2:[],3:[],4:[],5:[],6:[]});
+const fresh=()=>({v:1,setup:false,profile:{name:'',weight:'',goal:''},ex:[],foods:[],week:wk(),over:{},meals:wk(),prog:{},hist:[]});
+function seed(){S.ex=DEF_EX.map((x,i)=>({id:'x'+i,n:x[0],m:x[1],em:x[2]}));S.foods=DEF_FOOD.map((x,i)=>({id:'f'+i,n:x[0],c:x[1],em:x[2]}));
+const it=a=>a.map(e=>({e:'x'+e,s:3,r:10}));S.week[1]=it([0,1,9]);S.week[3]=it([2,3,4]);S.week[5]=it([5,6,7,8]);S.meals[1]=S.meals[3]=S.meals[5]=['f0','f2','f4']}
+async function save(){try{await dbPut('kv','state',S)}catch(e){toast('Storage error: '+e.message)}}
+async function loadImgs(){Object.values(IMG).forEach(URL.revokeObjectURL);IMG={};const k=await dbKeys('img'),v=await dbAll('img');k.forEach((id,i)=>IMG[id]=URL.createObjectURL(v[i]))}
+const ex=id=>S.ex.find(x=>x.id==id),fd=id=>S.foods.find(x=>x.id==id);
+const dow=k=>new Date(k+'T00:00').getDay(),planFor=k=>S.over[k]??S.week[dow(k)];
+const th=o=>`<div class=th>${o.img&&IMG[o.img]?`<img src="${IMG[o.img]}">`:esc(o.em||'🏋️')}</div>`;
+function modal(h){$('#M').innerHTML='<div class=sheet>'+h+'</div>';$('#M').className='show'}
+function closeM(){$('#M').className='';mDate=null}
+$('#M').onclick=e=>{if(e.target.id=='M')closeM()};
+/* ---------- views ---------- */
+function editor(t){const a=t[0]=='w'?S.week[t.slice(1)]:planFor(t.slice(1));
+return a.map((it,i)=>{const e=ex(it.e);return e?`<div class=row>${th(e)}<div class=g><b>${esc(e.n)}</b><div class=m>${it.s} sets × ${it.r} reps</div></div><button class=x onclick="rmItem('${t}',${i})">✕</button></div>`:''}).join('')||'<p class=m>Rest day — nothing planned.</p>'}
+const V={
+today(){const k=dk(new Date()),p=planFor(k),pr=S.prog[k]||{};
+let h=`<h2>${S.profile.name?'Hi '+esc(S.profile.name):'Today'} 💪</h2><p class=m>${new Date().toDateString()}</p>`;
+if(!p.length)h+='<div class=card>Rest day 😴<br><span class=m>Add a workout in Plan or Calendar.</span></div>';
+p.forEach((it,i)=>{const e=ex(it.e);if(!e)return;const d=pr[i]||0;h+=`<div class=card><div class=row>${th(e)}<div class=g><b>${esc(e.n)}</b><div class=m>${esc(e.m)} · ${it.s}×${it.r}</div></div></div><div class=sets>${Array.from({length:it.s},(_,j)=>`<button class="set ${j<d?'on':''}" onclick="setDone('${k}',${i},${j})">${j+1}</button>`).join('')}</div></div>`});
+if(p.length)h+=`<button class=btn onclick="finish('${k}')">Finish workout</button>`;
+const ml=S.meals[dow(k)].map(fd).filter(Boolean);
+h+='<h3 style="margin-top:20px">Today\'s meals</h3>'+(ml.map(f=>`<div class=row>${th(f)}<div class=g>${esc(f.n)}</div><span class=m>${f.c} kcal</span></div>`).join('')||'<p class=m>No meals planned.</p>');
+h+='<h3 style="margin-top:20px">History</h3>'+(S.hist.slice(-7).reverse().map(x=>`<div class=card><b>${x.date}</b><div class=m>${x.items.map(i=>esc(i.n)+' '+i.done+'/'+i.total).join(' · ')}</div></div>`).join('')||'<p class=m>No workouts recorded yet.</p>');return h},
+plan(){let h='<h2>Weekly plan</h2><p class=m>Repeats every week and fills the whole calendar.</p><div class=tabs>'+DAYS.map((d,i)=>`<button class="${i==pDay?'on':''}" onclick="pDay=${i};render()">${d}</button>`).join('')+'</div>'+editor('w'+pDay)+`<button class=btn onclick="addItem('w${pDay}')">+ Add exercise to ${DAYS[pDay]}</button><h3 style="margin-top:22px">Exercise library</h3>`;
+h+=S.ex.map(e=>`<div class=row>${th(e)}<div class=g><b>${esc(e.n)}</b><div class=m>${esc(e.m)}</div></div><button class=x onclick="itemDlg('ex','${e.id}')">✎</button><button class=x onclick="delItem('ex','${e.id}')">🗑</button></div>`).join('');return h+'<button class=btn2 onclick="itemDlg(\'ex\')">+ Custom exercise</button>'},
+cal(){const y=cal.getFullYear(),m=cal.getMonth(),first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate(),tk=dk(new Date());
+let h=`<h2>Calendar</h2><div class=row><button class=btn2 style="width:60px" onclick="calGo(-1)">‹</button><b class=g style="text-align:center">${cal.toLocaleString('default',{month:'long'})} ${y}</b><button class=btn2 style="width:60px" onclick="calGo(1)">›</button></div><div class=grid>${DAYS.map(d=>`<i>${d[0]}</i>`).join('')}`;
+for(let i=0;i<first;i++)h+='<span></span>';
+for(let d=1;d<=n;d++){const k=`${y}-${pad(m+1)}-${pad(d)}`;h+=`<button class="day ${k==tk?'td':''} ${S.over[k]?'ov':''}" onclick="openDate('${k}')">${d}<u>${planFor(k).length?'●':''}</u></button>`}
+return h+'</div><p class=m>● workout day · orange outline = edited date. Tap a date to edit just that day.</p>'},
+diet(){let h='<h2>Diet</h2><h3>Meal plan</h3><div class=tabs>'+DAYS.map((d,i)=>`<button class="${i==dDay?'on':''}" onclick="dDay=${i};render()">${d}</button>`).join('')+'</div>';
+let tot=0;h+=S.meals[dDay].map((id,i)=>{const f=fd(id);if(!f)return'';tot+=f.c;return`<div class=row>${th(f)}<div class=g>${esc(f.n)}<div class=m>${f.c} kcal</div></div><button class=x onclick="rmMeal(${i})">✕</button></div>`}).join('')||'<p class=m>Nothing planned.</p>';
+h+=`<p><b>Total: ${tot} kcal</b></p><button class=btn onclick="addMeal()">+ Add food to ${DAYS[dDay]}</button><h3 style="margin-top:22px">My foods</h3>`;
+h+=S.foods.map(f=>`<div class=row>${th(f)}<div class=g><b>${esc(f.n)}</b><div class=m>${f.c} kcal</div></div><button class=x onclick="itemDlg('food','${f.id}')">✎</button><button class=x onclick="delItem('food','${f.id}')">🗑</button></div>`).join('');return h+'<button class=btn2 onclick="itemDlg(\'food\')">+ Add food</button>'},
+settings(){const le=prefs().lastExport,old=!le||Date.now()-le>7*864e5;
+return`<h2>Settings</h2><div class=card><h3>Profile</h3><input id=pn placeholder=Name value="${esc(S.profile.name)}"><input id=pw type=number placeholder="Weight (kg)" value="${esc(S.profile.weight)}"><input id=pg placeholder="Fitness goal" value="${esc(S.profile.goal)}"><button class=btn onclick="saveProfile()">Save profile</button></div>
+<div class=card><h3>Data management</h3><div class=warn>⚠️ ${old?'<b>Back up now:</b> ':''}All data lives only on this device. Uninstalling the app, clearing browser/site data or changing phones will lose it unless you export a backup. Last backup: ${le?new Date(le).toLocaleDateString():'never'}.</div>
+<button class=btn onclick="exportData()">Export my data (JSON)</button><button class=btn2 onclick="$('#imp').click()">Import my data</button><input id=imp type=file accept=".json,application/json" hidden onchange="pickImport(this)">
+<button class=red onclick="delDlg()">DELETE ALL MY DATA</button></div>`}};
+function setup(){return`<div style="padding:30px 20px;max-width:520px;margin:auto"><div style="font-size:56px">🏋️</div><h2>Welcome to Gym Planner</h2>${wiped?'<div class=warn style="background:#12301d">All application data has been successfully deleted.</div>':''}<p class=m>Private, offline, no account. Everything stays on this phone.</p><input id=sn placeholder="Your name"><input id=sw type=number placeholder="Weight (kg)"><input id=sg placeholder="Goal (e.g. build muscle)"><p class=m>A sample Mon/Wed/Fri plan, exercises and foods will be added — change anything later.</p><button class=btn onclick="finishSetup()">Get started</button></div>`}
+function render(){const v=$('#v');if(!S.setup){v.innerHTML=setup();$('#nav').style.display='none';return}
+$('#nav').style.display='flex';v.innerHTML=V[tab]();v.style.animation='none';v.offsetHeight;v.style.animation='';
+$('#nav').innerHTML=[['today','🏠','Today'],['plan','📋','Plan'],['cal','📅','Calendar'],['diet','🍎','Diet'],['settings','⚙️','Settings']].map(x=>`<button class="${tab==x[0]?'on':''}" onclick="tab='${x[0]}';render();scrollTo(0,0)"><b>${x[1]}</b>${x[2]}</button>`).join('')}
+/* ---------- actions ---------- */
+async function finishSetup(){S.profile={name:$('#sn').value.trim(),weight:$('#sw').value,goal:$('#sg').value.trim()};seed();S.setup=true;wiped=0;await save();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}render()}
+async function saveProfile(){S.profile={name:$('#pn').value.trim(),weight:$('#pw').value,goal:$('#pg').value.trim()};await save();toast('Profile saved')}
+async function setDone(k,i,j){const p=S.prog[k]=S.prog[k]||{},d=p[i]||0;p[i]=j<d?j:j+1;await save();render()}
+async function finish(k){const p=planFor(k),pr=S.prog[k]||{};const items=p.map((it,i)=>({n:(ex(it.e)||{}).n||'?',done:pr[i]||0,total:it.s}));S.hist=S.hist.filter(h=>h.date!=k);S.hist.push({date:k,items});await save();toast('Workout saved ✔');render()}
+const getT=t=>t[0]=='w'?S.week[t.slice(1)]:planFor(t.slice(1));
+async function setT(t,a){if(t[0]=='w')S.week[t.slice(1)]=a;else S.over[t.slice(1)]=a;await save();after(t)}
+function after(t){render();if(t[0]=='d')openDate(t.slice(1));else closeM()}
+function rmItem(t,i){const a=getT(t).slice();a.splice(i,1);setT(t,a)}
+function addItem(t){modal(`<h3>Add exercise</h3><select id=ae>${S.ex.map(e=>`<option value="${e.id}">${esc(e.n)} (${esc(e.m)})</option>`).join('')}</select><input id=as type=number value=3 min=1 placeholder=Sets><input id=ar type=number value=10 min=1 placeholder=Reps><div class=row><button class=btn2 onclick="after('${t}')">Cancel</button><button class=btn onclick="saveItemTo('${t}')">Add</button></div>`)}
+function saveItemTo(t){const s=Math.max(1,+$('#as').value||3),r=Math.max(1,+$('#ar').value||10);setT(t,[...getT(t),{e:$('#ae').value,s,r}])}
+function openDate(k){mDate=k;modal(`<h3>${new Date(k+'T00:00').toDateString()}</h3>${S.over[k]?'<p class=m>Custom plan for this date.</p>':'<p class=m>Following weekly plan. Editing makes a custom plan for this date only.</p>'}${editor('d'+k)}<button class=btn onclick="addItem('d${k}')">+ Add exercise</button>${S.over[k]?`<button class=btn2 onclick="resetDate('${k}')">Reset to weekly plan</button>`:''}<button class=btn2 onclick="closeM()">Close</button>`)}
+async function resetDate(k){delete S.over[k];await save();render();openDate(k)}
+function calGo(d){cal=new Date(cal.getFullYear(),cal.getMonth()+d,1);render()}
+function addMeal(){if(!S.foods.length)return toast('Add a food first');modal(`<h3>Add food</h3><select id=mf>${S.foods.map(f=>`<option value="${f.id}">${esc(f.n)} (${f.c} kcal)</option>`).join('')}</select><div class=row><button class=btn2 onclick=closeM()>Cancel</button><button class=btn onclick="saveMeal()">Add</button></div>`)}
+async function saveMeal(){S.meals[dDay].push($('#mf').value);await save();closeM();render()}
+async function rmMeal(i){S.meals[dDay].splice(i,1);await save();render()}
+function itemDlg(kind,id){const e=kind=='ex',o=id?(e?ex(id):fd(id)):{};modal(`<h3>${id?'Edit':'Add'} ${e?'exercise':'food'}</h3><input id=f1 placeholder=Name value="${esc(o.n)}"><input id=f2 ${e?'':'type=number'} placeholder="${e?'Muscle group':'Calories'}" value="${esc(e?o.m:o.c)}"><input id=f3 placeholder="Emoji icon" value="${esc(o.em)}"><p class=m>Photo (optional, saved on this device)</p><input id=f4 type=file accept="image/*"><div class=row><button class=btn2 onclick=closeM()>Cancel</button><button class=btn onclick="saveItem('${kind}','${id||''}')">Save</button></div>`)}
+async function procImg(f){const b=await createImageBitmap(f),s=Math.min(1,360/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*s;c.height=b.height*s;c.getContext('2d').drawImage(b,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.8))}
+async function saveItem(kind,id){const n=$('#f1').value.trim();if(!n)return toast('Enter a name');const e=kind=='ex',arr=e?S.ex:S.foods;let o=id&&arr.find(x=>x.id==id);if(!o){o={id:uid()};arr.push(o)}
+o.n=n;if(e)o.m=$('#f2').value.trim()||'Other';else o.c=+$('#f2').value||0;o.em=$('#f3').value.trim()||(e?'🏋️':'🍽️');
+const f=$('#f4').files[0];if(f){try{const b=await procImg(f);if(o.img){await dbDel('img',o.img);URL.revokeObjectURL(IMG[o.img])}o.img=uid();await dbPut('img',o.img,b);IMG[o.img]=URL.createObjectURL(b)}catch(er){toast('Image could not be saved')}}
+await save();closeM();render()}
+async function delItem(kind,id){if(!confirm('Delete this item?'))return;const e=kind=='ex',o=e?ex(id):fd(id);if(o&&o.img){await dbDel('img',o.img).catch(()=>0);URL.revokeObjectURL(IMG[o.img]);delete IMG[o.img]}
+if(e){S.ex=S.ex.filter(x=>x.id!=id);for(const d in S.week)S.week[d]=S.week[d].filter(i=>i.e!=id);for(const k in S.over)S.over[k]=S.over[k].filter(i=>i.e!=id)}else{S.foods=S.foods.filter(x=>x.id!=id);for(const d in S.meals)S.meals[d]=S.meals[d].filter(i=>i!=id)}await save();render()}
+/* ---------- backup / restore / delete ---------- */
+async function exportData(){try{const k=await dbKeys('img'),v=await dbAll('img'),imgs={};for(let i=0;i<k.length;i++)imgs[k[i]]=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(v[i])});
+const b=new Blob([JSON.stringify({app:'gym-planner-offline',version:1,exported:new Date().toISOString(),state:S,images:imgs})],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gym-planner-backup-'+dk(new Date())+'.json';a.click();setPrefs({lastExport:Date.now()});toast('Backup downloaded');render()}catch(e){toast('Export failed: '+e.message)}}
+function pickImport(inp){const f=inp.files[0];inp.value='';if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result),s=o.state;
+if(o.app!=='gym-planner-offline'||!s||!Array.isArray(s.ex)||!Array.isArray(s.foods)||!Array.isArray(s.hist)||!s.week||!s.meals||typeof s.over!=='object'||typeof s.prog!=='object')throw 0;
+const im=o.images||{};for(const k in im)if(typeof im[k]!=='string'||!im[k].startsWith('data:image/'))throw 0;PI=o;
+modal(`<h3>Import backup?</h3><p>Backup from ${esc((o.exported||'').slice(0,10))} with ${s.ex.length} exercises and ${s.hist.length} workout records.</p><p><b>Importing will replace all current data on this device.</b></p><button class=red onclick="doImport()">Replace existing data</button><button class=btn2 onclick="PI=null;closeM()">Cancel</button>`)}catch(e){toast('Invalid or corrupted backup file')}};r.onerror=()=>toast('Could not read file');r.readAsText(f)}
+async function doImport(){try{await dbClear('img');for(const k in PI.images||{}){await dbPut('img',k,await(await fetch(PI.images[k])).blob())}S={...fresh(),...PI.state,setup:true};await save();await loadImgs();PI=null;closeM();tab='today';render();toast('Backup imported')}catch(e){toast('Import failed: '+e.message)}}
+function delDlg(){modal(`<h3 style="color:#ff6b6b">Are you absolutely sure?</h3><p>This action will permanently delete all your personal application data, including:</p><ul><li>Weekly workout schedules.</li><li>Monthly calendar customizations.</li><li>All exercise modifications.</li><li>Custom exercises and uploaded images.</li><li>Diet and food customizations.</li><li>Meal plans.</li><li>Workout history.</li><li>Weight and fitness settings.</li><li>All saved preferences.</li></ul><p><b>This action cannot be undone.</b></p><p class=m>Type DELETE to confirm:</p><input id=dc autocomplete=off oninput="$('#dy').disabled=this.value!=='DELETE'"><button class=btn2 onclick=closeM()>Cancel</button><button id=dy class=red disabled onclick="wipe()">YES, DELETE EVERYTHING</button>`)}
+async function wipe(){try{db.close();await new Promise(res=>{const r=indexedDB.deleteDatabase(DBN);r.onsuccess=r.onerror=r.onblocked=()=>res()});
+Object.keys(localStorage).filter(k=>k.startsWith('gp_')).forEach(k=>localStorage.removeItem(k));
+if(window.caches)for(const c of await caches.keys())if(c.startsWith('gp-run'))await caches.delete(c);
+Object.values(IMG).forEach(URL.revokeObjectURL);IMG={};db=await openDB();S=fresh();wiped=1;tab='today';closeM();render();toast('All application data has been successfully deleted.')}catch(e){toast('Delete problem: '+e.message)}}
+/* ---------- init ---------- */
+(async()=>{try{db=await openDB();S=(await dbGet('kv','state'))||fresh();await loadImgs()}catch(e){S=fresh();toast('Storage unavailable: data will not be saved')}
+render();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>0)})();
+</script></body></html>
